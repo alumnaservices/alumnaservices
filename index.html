@@ -135,6 +135,7 @@
   [data-theme] .bulk .sum{font:700 13.6px var(--hd);letter-spacing:.08em;color:var(--ink);text-transform:uppercase}
   [data-theme] .bulk button{border-radius:0;background:transparent;border:1.5px solid var(--ink);color:var(--ink);font:700 11px var(--hd);letter-spacing:.1em;text-transform:uppercase}
   [data-theme] .bulk button.go{background:var(--ink);color:var(--paper)}
+  [data-theme] .bulk button.del{color:var(--stamp);border-color:var(--stamp)}
   [data-theme] .filters label{color:var(--ink);font:600 11px var(--hd);letter-spacing:.12em;text-transform:uppercase}
   [data-theme] .tabs{background:var(--paper);border-top:3px double var(--ink)}
   [data-theme] .tabs button{color:var(--ink-soft);border-radius:0;font:700 14.4px var(--hd);letter-spacing:.14em;text-transform:uppercase}
@@ -247,6 +248,7 @@
       <label class="check" style="font-size:14px"><input type="checkbox" id="selAll"> All</label>
       <button id="bBill" class="go" type="button">Mark billed</button>
       <button id="bUnbill" type="button">Unbilled</button>
+      <button id="bDel" class="del" type="button">Delete</button>
     </div>
     <div id="list"></div>
     <div id="more" class="more hidden"><button class="btn secondary" type="button">Show more</button></div>
@@ -642,6 +644,19 @@ async function setBilled(ids, billed) {
 }
 $('bBill').onclick = () => setBilled([...selected], true);
 $('bUnbill').onclick = () => setBilled([...selected], false);
+$('bDel').onclick = async () => {
+  const ids = [...selected];
+  if (!ids.length) return toast('Select entries first');
+  const pics = rows.filter(r => ids.includes(String(r.id))).reduce((n, r) => n + r.photos.length, 0);
+  if (!confirm(`Delete ${ids.length} ${ids.length === 1 ? 'entry' : 'entries'}${pics ? ' and ' + pics + ' photo(s)' : ''}? This removes the rows from the sheet.`)) return;
+  try {
+    const r = await apiPost({ action: 'deleteMany', pin, ids });
+    rows = rows.filter(x => !ids.includes(String(x.id)));
+    selected.clear();
+    renderEntries();
+    toast(`Deleted ${r.count}`);
+  } catch (e) { toast(e.server ? e.message : 'No signal'); }
+};
 
 function editEntry(r) {
   const workers = [...new Set([...cfg.workers, r.worker].filter(Boolean))];

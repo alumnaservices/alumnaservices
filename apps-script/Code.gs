@@ -66,6 +66,7 @@ function doPost(e) {
       case 'list':      requireOwner_(req.pin); return json_(list_());
       case 'update':    requireOwner_(req.pin); return json_(update_(req.id, req.fields || {}));
       case 'delete':    requireOwner_(req.pin); return json_(remove_(req.id));
+      case 'deleteMany': requireOwner_(req.pin); return json_(removeMany_(req.ids || []));
       case 'setBilled': requireOwner_(req.pin); return json_(setBilled_(req.ids || [], !!req.billed));
       default:          return json_({ ok: false, error: 'Unknown action' });
     }
@@ -199,6 +200,30 @@ function remove_(id) {
     sh.deleteRow(row);
     trashLinks_(links); // goes to Drive trash, recoverable for 30 days
     return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function removeMany_(ids) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = logSheet_();
+    const last = sh.getLastRow();
+    if (last < 2) return { ok: true, count: 0 };
+    const vals = sh.getRange(2, 1, last - 1, NCOLS).getValues();
+    const want = {};
+    ids.forEach(i => { want[String(i)] = true; });
+    let count = 0;
+    for (let i = vals.length - 1; i >= 0; i--) {          // bottom-up so row numbers stay valid
+      if (!want[String(vals[i][C.ID - 1])]) continue;
+      const links = String(vals[i][C.PHOTOS - 1] || '').split(/\s+/).filter(Boolean);
+      sh.deleteRow(i + 2);
+      trashLinks_(links);
+      count++;
+    }
+    return { ok: true, count: count };
   } finally {
     lock.releaseLock();
   }
