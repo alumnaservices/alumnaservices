@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Job Log</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f2328">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Job Log">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--bg:#f2f1ee;--card:#fff;--ink:#1f2328;--muted:#6b6f76;--line:#d9d7d2;--accent:#f28c28;--accent-ink:#1f2328;--ok:#2e7d32;--bad:#c62828}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+  header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:var(--ink);color:#fff}
+  header .title{font-weight:800;font-size:19px;flex:1;letter-spacing:.3px}
+  header .title b{color:var(--accent)}
+  .chip,.pending{border:0;border-radius:999px;padding:7px 12px;font:inherit;font-size:15px;font-weight:600}
+  .chip{background:#3a3f46;color:#fff}
+  .pending{background:var(--accent);color:var(--accent-ink)}
+  .pending.err{background:var(--bad);color:#fff}
+  main{padding:14px 14px calc(90px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+  h1{font-size:22px;margin:6px 0 14px}
+  .hidden{display:none!important}
+  .muted{color:var(--muted);font-size:15px}
+  .names{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .names button{min-height:72px;border:2px solid var(--line);background:var(--card);border-radius:14px;font:inherit;font-size:20px;font-weight:700;color:var(--ink)}
+  .names button.owner{border-color:var(--accent)}
+  .names button small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+  form label,.field{display:block;margin-bottom:14px;font-weight:600;font-size:15px}
+  input,select,textarea{display:block;width:100%;margin-top:6px;min-height:50px;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);font:inherit;color:var(--ink);-webkit-appearance:none;appearance:none}
+  select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
+  textarea{min-height:90px;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stepper{display:flex;gap:6px;margin-top:6px}
+  .stepper input{margin:0;text-align:center}
+  .stepper button{flex:0 0 50px;border:1.5px solid var(--line);background:var(--card);border-radius:10px;font-size:24px;color:var(--ink)}
+  label.check{display:flex;align-items:center;gap:10px;font-size:17px}
+  label.check input{width:24px;min-height:24px;height:24px;margin:0;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--accent)}
+  .btn{display:block;width:100%;border:0;border-radius:12px;min-height:52px;font:inherit;font-weight:700;text-align:center;cursor:pointer}
+  .btn.primary{background:var(--accent);color:var(--accent-ink)}
+  .btn.secondary{background:#e3e1dc;color:var(--ink);display:flex;align-items:center;justify-content:center}
+  .btn.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad)}
+  .btn.big{min-height:60px;font-size:19px;margin-top:8px}
+  .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+  .thumbs div{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#ddd}
+  .thumbs img{width:100%;height:100%;object-fit:cover}
+  .thumbs button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:16px;line-height:26px;padding:0}
+  .photos{margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .filters{margin-bottom:10px}
+  .filters input,.filters select{min-height:44px;padding:9px 12px;margin-top:0;margin-bottom:8px}
+  .filters label{font-size:13px;font-weight:600;color:var(--muted)}
+  .filters label input{margin-top:4px}
+  .bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 10px;font-size:15px}
+  .bulk .sum{flex:1;font-weight:700}
+  .bulk button{border:0;border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;font-weight:700;background:#e3e1dc;color:var(--ink)}
+  .bulk button.go{background:var(--accent)}
+  .entry{display:flex;gap:10px;margin-bottom:8px}
+  .entry .sel{width:22px;height:22px;min-height:22px;margin:3px 0 0;flex:0 0 22px;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--accent)}
+  .entry .body{flex:1;min-width:0}
+  .entry .top{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted)}
+  .entry .job{font-weight:800;font-size:17px;margin:2px 0}
+  .entry .task{white-space:pre-wrap;font-size:15px;word-wrap:break-word}
+  .entry .meta{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .pill{border:0;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;font-weight:700}
+  .pill.yes{background:#d7eed9;color:var(--ok)}
+  .pill.no{background:#f6e3c9;color:#8a4b00}
+  .pill.edit{background:#e3e1dc;color:var(--ink)}
+  .hrs{font-weight:800}
+  .pics{display:flex;gap:6px;margin-top:8px;overflow-x:auto}
+  .pics img{width:72px;height:72px;object-fit:cover;border-radius:8px;background:#ddd;flex:0 0 auto}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:var(--ink);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .tabs button{flex:1;border:0;background:transparent;color:#aeb3ba;font:inherit;font-weight:700;padding:12px;border-radius:10px}
+  .tabs button.on{background:#3a3f46;color:#fff}
+  .modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+  .modal .sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+  .modal h2{margin:0 0 12px;font-size:20px}
+  .modal .actions{display:grid;gap:8px;margin-top:6px}
+  .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:var(--ink);color:#fff;padding:12px 16px;border-radius:10px;font-weight:600;max-width:90vw;text-align:center}
+  .more{text-align:center;margin:12px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">Job<b>Log</b></div>
+  <button id="pending" class="pending hidden" type="button"></button>
+  <button id="userChip" class="chip hidden" type="button"></button>
+</header>
+
+<main>
+  <!-- Who are you -->
+  <section id="vWho" class="view">
+    <h1>Who's working?</h1>
+    <div id="names" class="names"></div>
+    <p id="whoMsg" class="muted"></p>
+  </section>
+
+  <!-- Add entry -->
+  <section id="vAdd" class="view hidden">
+    <form id="addForm" autocomplete="off" novalidate>
+      <label>Job
+        <input id="fJob" list="jobList" placeholder="e.g. Lot 41, Airboss, Pine needle" autocapitalize="words">
+      </label>
+      <datalist id="jobList"></datalist>
+      <label>Equipment
+        <select id="fEquip"></select>
+      </label>
+      <label>Task Description
+        <textarea id="fTask" rows="3" placeholder="What was done" autocapitalize="sentences"></textarea>
+      </label>
+      <div class="row2">
+        <div class="field">Hours
+          <div class="stepper">
+            <button type="button" data-step="-1">−</button>
+            <input id="fHours" type="number" inputmode="decimal" step="0.25" min="0" placeholder="0">
+            <button type="button" data-step="1">+</button>
+          </div>
+        </div>
+        <label>Date
+          <input id="fDate" type="date">
+        </label>
+      </div>
+      <label class="check ownerOnly hidden"><input id="fBilled" type="checkbox"> Billed</label>
+      <div class="photos">
+        <div id="thumbs" class="thumbs"></div>
+        <label class="btn secondary">📷 Add Photos<input id="fPhotos" class="vh" type="file" accept="image/*" multiple></label>
+      </div>
+      <button class="btn primary big" type="submit">Save Entry</button>
+    </form>
+  </section>
+
+  <!-- Owner: entries -->
+  <section id="vEntries" class="view hidden">
+    <div class="filters card">
+      <div class="row2">
+        <select id="flWorker"></select>
+        <select id="flBilled">
+          <option value="">Billed + unbilled</option>
+          <option value="no">Unbilled only</option>
+          <option value="yes">Billed only</option>
+        </select>
+      </div>
+      <input id="flText" type="search" placeholder="Search job or task">
+      <div class="row2">
+        <label>From<input id="flFrom" type="date"></label>
+        <label>To<input id="flTo" type="date"></label>
+      </div>
+      <button id="btnReload" class="btn secondary" type="button">Refresh from sheet</button>
+    </div>
+    <div class="bulk">
+      <span id="sum" class="sum"></span>
+      <label class="check" style="font-size:14px"><input type="checkbox" id="selAll"> All</label>
+      <button id="bBill" class="go" type="button">Mark billed</button>
+      <button id="bUnbill" type="button">Unbilled</button>
+    </div>
+    <div id="list"></div>
+    <div id="more" class="more hidden"><button class="btn secondary" type="button">Show more</button></div>
+  </section>
+</main>
+
+<nav id="tabs" class="tabs hidden">
+  <button type="button" data-view="vAdd" class="on">Add Entry</button>
+  <button type="button" data-view="vEntries">Entries</button>
+</nav>
+
+<div id="modal" class="modal hidden"><div id="modalBody" class="sheet"></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+/* ======= CONFIG: paste the Apps Script Web App URL here ======= */
+const API_URL = 'https://script.google.com/macros/s/AKfycbxN9AhpNPmzeqSE9wTBLRiOYHguKTwd4viKEoIjJmzhpL-iFxB1Q0-gh3LubIiwBeOTgA/exec';
+/* ============================================================== */
+
+const $ = id => document.getElementById(id);
+const LS = { cfg: 'jt_cfg', user: 'jt_user', pin: 'jt_pin' };
+let cfg = readJSON(LS.cfg) || { workers: [], equipment: [], owner: '', jobs: [] };
+let user = localStorage.getItem(LS.user) || '';
+let pin = localStorage.getItem(LS.pin) || '';
+let photos = [];          // {name, mime, data(base64), url}
+let rows = null;          // owner entries cache
+let shown = 0;
+const PAGE = 100;
+const selected = new Set();
+
+function readJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function uid() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+function isOwner() { return !!user && user === cfg.owner && !!pin; }
+function fmtDate(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? (+m[2]) + '/' + (+m[3]) + '/' + m[1] : s; }
+function driveId(url) { const m = /\/d\/([\w-]+)/.exec(url) || /id=([\w-]+)/.exec(url); return m ? m[1] : ''; }
+
+let toastT;
+function toast(msg, ms = 2600) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+/* ---------- API ---------- */
+function apiReady() { return /^https:\/\//.test(API_URL); }
+async function apiGet(action) {
+  const r = await fetch(API_URL + '?action=' + encodeURIComponent(action));
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Server error');
+  return j;
+}
+async function apiPost(body) {
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!j.ok) { const e = new Error(j.error || 'Server error'); e.server = true; throw e; }
+  return j;
+}
+
+/* ---------- Offline queue (IndexedDB) ---------- */
+const db = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('jobtracker', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('queue', { keyPath: 'clientId' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const tx = async (mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction('queue', mode);
+      const req = fn(t.objectStore('queue'));
+      t.oncomplete = () => res(req ? req.result : undefined);
+      t.onerror = () => rej(t.error);
+    });
+  };
+  return {
+    put: item => tx('readwrite', s => s.put(item)),
+    del: key => tx('readwrite', s => s.delete(key)),
+    all: () => tx('readonly', s => s.getAll())
+  };
+})();
+
+let syncing = false;
+async function sync() {
+  if (syncing || !apiReady()) return updatePending();
+  syncing = true;
+  let sent = 0;
+  try {
+    const items = (await db.all()).sort((a, b) => a.created - b.created);
+    for (const it of items) {
+      try {
+        await apiPost({ action: 'submit', entry: it.entry, photos: it.photos, pin: it.pin || '' });
+        await db.del(it.clientId);
+        sent++;
+      } catch (e) {
+        if (!e.server) break;            // no signal: stop and try again later
+        it.error = e.message;            // server rejected it: keep it, flag it, move on
+        await db.put(it);
+      }
+    }
+  } catch (e) { /* ignore */ }
+  syncing = false;
+  if (sent) { toast(sent === 1 ? 'Entry sent ✓' : sent + ' entries sent ✓'); rows = null; }
+  return updatePending();
+}
+
+async function updatePending() {
+  let items = [];
+  try { items = await db.all(); } catch (e) {}
+  const b = $('pending');
+  if (!items.length) { b.classList.add('hidden'); return 0; }
+  const errs = items.filter(i => i.error).length;
+  b.textContent = items.length + ' waiting';
+  b.classList.toggle('err', errs > 0);
+  b.classList.remove('hidden');
+  return items.length;
+}
+
+$('pending').onclick = async () => {
+  const items = await db.all();
+  const errs = items.filter(i => i.error);
+  if (errs.length) alert('Could not send:\n' + errs.map(i => '• ' + (i.entry.job || '(no job)') + ' — ' + i.error).join('\n'));
+  if (!navigator.onLine) return toast('No signal. Entries will send when you are back online.');
+  toast('Sending…');
+  await sync();
+};
+
+/* ---------- Config ---------- */
+async function refreshConfig() {
+  if (!apiReady()) { $('whoMsg').textContent = 'App not set up yet: API_URL is missing.'; return; }
+  try {
+    const c = await apiGet('config');
+    cfg = { workers: c.workers, equipment: c.equipment, owner: c.owner, jobs: c.jobs };
+    localStorage.setItem(LS.cfg, JSON.stringify(cfg));
+    renderConfig();
+    if (user && !cfg.workers.includes(user)) logout();
+  } catch (e) {
+    if (!cfg.workers.length) $('whoMsg').textContent = navigator.onLine
+      ? 'Could not load names: ' + (e.message || e) + ' (check the backend URL, that setup() ran, and that the deployment access is "Anyone")'
+      : 'No signal. Open the app once with signal to load the name list.';
+  }
+}
+
+function renderConfig() {
+  $('names').innerHTML = cfg.workers.map(w =>
+    `<button type="button" data-name="${esc(w)}" class="${w === cfg.owner ? 'owner' : ''}">${esc(w)}${w === cfg.owner ? '<small>Owner</small>' : ''}</button>`
+  ).join('');
+  if (cfg.workers.length) $('whoMsg').textContent = '';
+  const eq = $('fEquip').value;
+  $('fEquip').innerHTML = '<option value="">—</option>' + cfg.equipment.map(e => `<option>${esc(e)}</option>`).join('');
+  $('fEquip').value = eq;
+  $('jobList').innerHTML = cfg.jobs.map(j => `<option value="${esc(j)}">`).join('');
+}
+
+/* ---------- Who / user ---------- */
+$('names').onclick = e => {
+  const b = e.target.closest('button[data-name]');
+  if (!b) return;
+  const name = b.dataset.name;
+  if (name === cfg.owner && !pin) return askPin(name);
+  setUser(name);
+};
+
+function setUser(name) {
+  user = name;
+  localStorage.setItem(LS.user, name);
+  enterApp();
+}
+
+function logout() {
+  user = '';
+  localStorage.removeItem(LS.user);
+  $('userChip').classList.add('hidden');
+  $('tabs').classList.add('hidden');
+  show('vWho');
+}
+
+function enterApp() {
+  $('userChip').textContent = user + ' ▾';
+  $('userChip').classList.remove('hidden');
+  const owner = isOwner();
+  document.querySelectorAll('.ownerOnly').forEach(el => el.classList.toggle('hidden', !owner));
+  $('tabs').classList.toggle('hidden', !owner);
+  resetForm();
+  show('vAdd');
+}
+
+$('userChip').onclick = () => { if (confirm('Switch to a different name?')) logout(); };
+
+function askPin(name) {
+  openModal(`
+    <h2>Owner PIN</h2>
+    <label class="field">Enter PIN for ${esc(name)}<input id="pinIn" type="password" inputmode="numeric" autocomplete="off"></label>
+    <div class="actions">
+      <button id="pinOk" class="btn primary" type="button">Continue</button>
+      <button id="pinCancel" class="btn secondary" type="button">Cancel</button>
+    </div>`);
+  setTimeout(() => $('pinIn').focus(), 50);
+  $('pinCancel').onclick = closeModal;
+  $('pinOk').onclick = async () => {
+    const v = $('pinIn').value.trim();
+    if (!v) return;
+    try {
+      const r = await apiPost({ action: 'verifyPin', pin: v });
+      if (!r.valid) return toast('Wrong PIN');
+      pin = v; localStorage.setItem(LS.pin, v);
+      closeModal(); setUser(name);
+    } catch (e) { toast(e.server ? e.message : 'Need signal to check the PIN'); }
+  };
+}
+
+/* ---------- Views ---------- */
+function show(v) {
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('hidden', s.id !== v));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  window.scrollTo(0, 0);
+  if (v === 'vEntries' && !rows) loadEntries();
+}
+$('tabs').onclick = e => { const b = e.target.closest('button[data-view]'); if (b) show(b.dataset.view); };
+
+/* ---------- Add entry ---------- */
+function resetForm() {
+  $('addForm').reset();
+  $('fDate').value = today();
+  photos = [];
+  renderThumbs();
+}
+
+document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
+  const i = $('fHours');
+  i.value = Math.max(0, (parseFloat(i.value) || 0) + Number(b.dataset.step));
+});
+
+$('fPhotos').onchange = async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  toast('Adding photos…', 10000);
+  for (const f of files) {
+    try { photos.push(await compress(f)); } catch (err) { toast('Could not read one photo'); }
+  }
+  renderThumbs();
+  $('toast').classList.add('hidden');
+};
+
+function renderThumbs() {
+  $('thumbs').innerHTML = photos.map((p, i) => `<div><img src="${p.url}" alt=""><button type="button" data-i="${i}" aria-label="Remove">×</button></div>`).join('');
+}
+$('thumbs').onclick = e => {
+  const b = e.target.closest('button[data-i]');
+  if (b) { photos.splice(+b.dataset.i, 1); renderThumbs(); }
+};
+
+async function compress(file) {
+  const src = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+    const max = 1600;
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * s);
+    c.height = Math.round(img.naturalHeight * s);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', 0.75);
+    return { name: file.name, mime: 'image/jpeg', data: url.split(',')[1], url };
+  } finally { URL.revokeObjectURL(src); }
+}
+
+$('addForm').onsubmit = async e => {
+  e.preventDefault();
+  const job = $('fJob').value.trim();
+  if (!job) { $('fJob').focus(); return toast('Enter a job'); }
+  if (!$('fDate').value) return toast('Pick a date');
+  const entry = {
+    clientId: uid(),
+    worker: user,
+    job,
+    equipment: $('fEquip').value,
+    task: $('fTask').value.trim(),
+    hours: $('fHours').value,
+    date: $('fDate').value,
+    billed: isOwner() && $('fBilled').checked
+  };
+  try {
+    await db.put({ clientId: entry.clientId, entry, photos: photos.map(({ name, mime, data }) => ({ name, mime, data })), pin: isOwner() ? pin : '', created: Date.now() });
+  } catch (err) { return toast('Could not save on this phone: ' + err.message); }
+  if (!cfg.jobs.some(j => j.toLowerCase() === job.toLowerCase())) { cfg.jobs.unshift(job); localStorage.setItem(LS.cfg, JSON.stringify(cfg)); renderConfig(); }
+  resetForm();
+  window.scrollTo(0, 0);
+  const left = await sync();
+  if (left) toast('Saved on phone. It will send when there is signal.', 3500);
+};
+
+/* ---------- Owner: entries ---------- */
+async function loadEntries() {
+  $('list').innerHTML = '<p class="muted">Loading…</p>';
+  try {
+    const r = await apiPost({ action: 'list', pin });
+    rows = r.rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (Number(b.id) - Number(a.id)));
+    const names = [...new Set([...cfg.workers, ...rows.map(x => x.worker).filter(Boolean)])];
+    const cur = $('flWorker').value;
+    $('flWorker').innerHTML = '<option value="">All workers</option>' + names.map(n => `<option>${esc(n)}</option>`).join('');
+    $('flWorker').value = cur;
+    selected.clear();
+    renderEntries();
+  } catch (e) {
+    if (e.message === 'Wrong owner PIN') { pin = ''; localStorage.removeItem(LS.pin); logout(); return toast('PIN changed. Sign in again.'); }
+    $('list').innerHTML = `<p class="muted">${navigator.onLine ? esc(e.message) : 'No signal. Entries need a connection.'}</p>`;
+  }
+}
+
+function filtered() {
+  const w = $('flWorker').value, b = $('flBilled').value, t = $('flText').value.trim().toLowerCase();
+  const from = $('flFrom').value, to = $('flTo').value;
+  return (rows || []).filter(r =>
+    (!w || r.worker === w) &&
+    (!b || (b === 'yes') === r.billed) &&
+    (!from || r.date >= from) &&
+    (!to || r.date <= to) &&
+    (!t || (r.job + ' ' + r.task + ' ' + r.equipment).toLowerCase().includes(t))
+  );
+}
+
+function renderEntries(append) {
+  const list = filtered();
+  const hours = list.reduce((s, r) => s + (Number(r.hours) || 0), 0);
+  $('sum').textContent = `${list.length} entries · ${+hours.toFixed(2)} hrs`;
+  if (!append) { shown = 0; $('list').innerHTML = ''; }
+  const next = list.slice(shown, shown + PAGE);
+  shown += next.length;
+  $('list').insertAdjacentHTML('beforeend', next.map(entryHTML).join('') || (shown ? '' : '<p class="muted">No entries match.</p>'));
+  $('more').classList.toggle('hidden', shown >= list.length);
+  $('selAll').checked = list.length > 0 && list.every(r => selected.has(String(r.id)));
+}
+
+function entryHTML(r) {
+  const pics = r.photos.map(u => { const id = driveId(u); return id ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${id}&sz=w300" alt=""></a>` : ''; }).join('');
+  return `<div class="entry card" data-id="${esc(r.id)}">
+    <input class="sel" type="checkbox" ${selected.has(String(r.id)) ? 'checked' : ''}>
+    <div class="body">
+      <div class="top"><span>${esc(fmtDate(r.date))} · ${esc(r.worker)}</span><span>${esc(r.equipment)}</span></div>
+      <div class="job">${esc(r.job || '—')}</div>
+      ${r.task ? `<div class="task">${esc(r.task)}</div>` : ''}
+      ${pics ? `<div class="pics">${pics}</div>` : ''}
+      <div class="meta">
+        <span class="hrs">${r.hours === '' ? '— hrs' : esc(r.hours) + ' hrs'}</span>
+        <button type="button" class="pill ${r.billed ? 'yes' : 'no'}" data-act="bill">${r.billed ? 'Billed ✓' : 'Not billed'}</button>
+        <button type="button" class="pill edit" data-act="edit">Edit</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+['flWorker', 'flBilled', 'flFrom', 'flTo'].forEach(id => $(id).onchange = () => renderEntries());
+$('flText').oninput = () => renderEntries();
+$('btnReload').onclick = loadEntries;
+$('more').onclick = () => renderEntries(true);
+
+$('selAll').onchange = e => {
+  filtered().forEach(r => e.target.checked ? selected.add(String(r.id)) : selected.delete(String(r.id)));
+  renderEntries();
+};
+
+$('list').onclick = async e => {
+  const card = e.target.closest('.entry');
+  if (!card) return;
+  const id = card.dataset.id;
+  const r = rows.find(x => String(x.id) === id);
+  if (e.target.classList.contains('sel')) {
+    e.target.checked ? selected.add(id) : selected.delete(id);
+    return;
+  }
+  const act = e.target.dataset.act;
+  if (act === 'bill') return setBilled([id], !r.billed);
+  if (act === 'edit') return editEntry(r);
+};
+
+async function setBilled(ids, billed) {
+  if (!ids.length) return toast('Select entries first');
+  try {
+    await apiPost({ action: 'setBilled', pin, ids, billed });
+    rows.forEach(r => { if (ids.includes(String(r.id))) r.billed = billed; });
+    selected.clear();
+    renderEntries();
+    toast(`${ids.length} marked ${billed ? 'billed' : 'unbilled'}`);
+  } catch (e) { toast(e.server ? e.message : 'No signal'); }
+}
+$('bBill').onclick = () => setBilled([...selected], true);
+$('bUnbill').onclick = () => setBilled([...selected], false);
+
+function editEntry(r) {
+  const workers = [...new Set([...cfg.workers, r.worker].filter(Boolean))];
+  const equip = [...new Set([...cfg.equipment, r.equipment].filter(Boolean))];
+  openModal(`
+    <h2>Edit entry</h2>
+    <label class="field">Worker<select id="eWorker">${workers.map(w => `<option ${w === r.worker ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select></label>
+    <label class="field">Job<input id="eJob" list="jobList" value="${esc(r.job)}"></label>
+    <label class="field">Equipment<select id="eEquip"><option value="">—</option>${equip.map(x => `<option ${x === r.equipment ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+    <label class="field">Task Description<textarea id="eTask" rows="3">${esc(r.task)}</textarea></label>
+    <div class="row2">
+      <label class="field">Hours<input id="eHours" type="number" inputmode="decimal" step="0.25" min="0" value="${esc(r.hours)}"></label>
+      <label class="field">Date<input id="eDate" type="date" value="${esc(r.date)}"></label>
+    </div>
+    <label class="check field"><input id="eBilled" type="checkbox" ${r.billed ? 'checked' : ''}> Billed</label>
+    <div class="actions">
+      <button id="eSave" class="btn primary" type="button">Save changes</button>
+      <button id="eCancel" class="btn secondary" type="button">Cancel</button>
+      <button id="eDel" class="btn danger" type="button">Delete entry</button>
+    </div>`);
+  $('eCancel').onclick = closeModal;
+  $('eSave').onclick = async () => {
+    const fields = {
+      worker: $('eWorker').value, job: $('eJob').value.trim(), equipment: $('eEquip').value,
+      task: $('eTask').value.trim(), hours: $('eHours').value, date: $('eDate').value, billed: $('eBilled').checked
+    };
+    try {
+      await apiPost({ action: 'update', pin, id: r.id, fields });
+      Object.assign(r, fields, { hours: fields.hours === '' ? '' : Number(fields.hours) });
+      closeModal(); renderEntries(); toast('Saved ✓');
+    } catch (e) { toast(e.server ? e.message : 'No signal'); }
+  };
+  $('eDel').onclick = async () => {
+    if (!confirm('Delete this entry' + (r.photos.length ? ' and its photos' : '') + '?')) return;
+    try {
+      await apiPost({ action: 'delete', pin, id: r.id });
+      rows = rows.filter(x => x !== r);
+      selected.delete(String(r.id));
+      closeModal(); renderEntries(); toast('Deleted');
+    } catch (e) { toast(e.server ? e.message : 'No signal'); }
+  };
+}
+
+/* ---------- Modal ---------- */
+function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; }
+$('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+
+/* ---------- Start ---------- */
+renderConfig();
+if (user && cfg.workers.includes(user)) enterApp(); else show('vWho');
+refreshConfig();
+sync();
+setInterval(() => { if (!document.hidden) sync(); }, 60000);
+window.addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); refreshConfig(); } });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
