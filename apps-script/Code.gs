@@ -62,6 +62,7 @@ function doPost(e) {
     switch (req.action) {
       case 'submit':    return json_(submit_(req));
       case 'verifyPin': return json_({ ok: true, valid: checkPin_(req.pin) });
+      case 'mine':      return json_(mine_(req.worker));
       case 'list':      requireOwner_(req.pin); return json_(list_());
       case 'update':    requireOwner_(req.pin); return json_(update_(req.id, req.fields || {}));
       case 'delete':    requireOwner_(req.pin); return json_(remove_(req.id));
@@ -150,6 +151,18 @@ function list_() {
         photos: String(r[C.PHOTOS - 1] || '').split(/\s+/).filter(Boolean)
       };
     });
+  return { ok: true, rows: rows };
+}
+
+// A worker's own entries (no PIN). Billed status is left out.
+function mine_(worker) {
+  const w = String(worker || '').trim().toLowerCase();
+  if (!w) throw new Error('Missing worker');
+  const rows = list_().rows
+    .filter(r => r.worker.trim().toLowerCase() === w)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (Number(b.id) - Number(a.id)))
+    .slice(0, 300)
+    .map(r => ({ id: r.id, worker: r.worker, job: r.job, equipment: r.equipment, task: r.task, hours: r.hours, date: r.date, photos: r.photos }));
   return { ok: true, rows: rows };
 }
 

@@ -74,6 +74,7 @@
   .entry{display:flex;gap:10px;margin-bottom:8px}
   .entry .sel{width:22px;height:22px;min-height:22px;margin:3px 0 0;flex:0 0 22px;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--accent)}
   .entry .body{flex:1;min-width:0}
+  #list .entry{cursor:pointer}
   .entry .top{display:flex;justify-content:space-between;gap:8px;font-size:11.9px;color:var(--muted)}
   .entry .job{font-weight:800;font-size:14.4px;margin:2px 0}
   .entry .task{white-space:pre-wrap;font-size:12.8px;word-wrap:break-word}
@@ -217,6 +218,12 @@
     </form>
   </section>
 
+  <!-- Worker: own history -->
+  <section id="vHistory" class="view hidden">
+    <div class="bulk"><span id="histSum" class="sum"></span></div>
+    <div id="hist"></div>
+  </section>
+
   <!-- Owner: entries -->
   <section id="vEntries" class="view hidden">
     <div class="filters card">
@@ -248,7 +255,8 @@
 
 <nav id="tabs" class="tabs hidden">
   <button type="button" data-view="vAdd" class="on">Add Entry</button>
-  <button type="button" data-view="vEntries">Entries</button>
+  <button type="button" data-view="vHistory" class="workerOnly">My History</button>
+  <button type="button" data-view="vEntries" class="ownerOnly">Entries</button>
 </nav>
 
 <div id="modal" class="modal hidden"><div id="modalBody" class="sheet"></div></div>
@@ -344,7 +352,7 @@ async function sync() {
     }
   } catch (e) { /* ignore */ }
   syncing = false;
-  if (sent) { toast(sent === 1 ? 'Entry sent ✓' : sent + ' entries sent ✓'); rows = null; }
+  if (sent) { toast(sent === 1 ? 'Entry sent ✓' : sent + ' entries sent ✓'); rows = null; if (!$('vHistory').classList.contains('hidden')) loadHistory(); }
   return updatePending();
 }
 
@@ -424,7 +432,8 @@ function enterApp() {
   $('userChip').classList.remove('hidden');
   const owner = isOwner();
   document.querySelectorAll('.ownerOnly').forEach(el => el.classList.toggle('hidden', !owner));
-  $('tabs').classList.toggle('hidden', !owner);
+  document.querySelectorAll('.workerOnly').forEach(el => el.classList.toggle('hidden', owner));
+  $('tabs').classList.remove('hidden');
   resetForm();
   show('vAdd');
 }
@@ -459,6 +468,7 @@ function show(v) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   window.scrollTo(0, 0);
   if (v === 'vEntries' && !rows) loadEntries();
+  if (v === 'vHistory') loadHistory();
 }
 $('tabs').onclick = e => { const b = e.target.closest('button[data-view]'); if (b) show(b.dataset.view); };
 
@@ -614,9 +624,10 @@ $('list').onclick = async e => {
     e.target.checked ? selected.add(id) : selected.delete(id);
     return;
   }
+  if (e.target.closest('a')) return;           // photo link
   const act = e.target.dataset.act;
   if (act === 'bill') return setBilled([id], !r.billed);
-  if (act === 'edit') return editEntry(r);
+  return editEntry(r);                          // tap anywhere else on the card = edit
 };
 
 async function setBilled(ids, billed) {
@@ -672,6 +683,59 @@ function editEntry(r) {
       closeModal(); renderEntries(); toast('Deleted');
     } catch (e) { toast(e.server ? e.message : 'No signal'); }
   };
+}
+
+/* ---------- Worker: history ---------- */
+const HKEY = () => 'jt_hist_' + user;
+async function loadHistory() {
+  const who = user;
+  let pending = [];
+  try { pending = (await db.all()).filter(i => i.entry.worker === who).sort((a, b) => b.created - a.created); } catch (e) {}
+  const cached = readJSON(HKEY()) || [];
+  renderHistory(pending, cached, apiReady() && navigator.onLine ? 'Loading…' : '');
+  if (!apiReady()) return;
+  try {
+    const r = await apiPost({ action: 'mine', worker: who });
+    if (who !== user) return;
+    localStorage.setItem(HKEY(), JSON.stringify(r.rows));
+    renderHistory(pending, r.rows, '');
+  } catch (e) {
+    renderHistory(pending, cached, navigator.onLine ? (e.message || 'Could not load') : 'No signal. Showing saved copy.');
+  }
+}
+
+function renderHistory(pending, list, note) {
+  const hrs = list.reduce((s, r) => s + (Number(r.hours) || 0), 0);
+  $('histSum').textContent = `${list.length} entries · ${+hrs.toFixed(2)} hrs` + (note ? ' · ' + note : '');
+  const pend = pending.map(i => histHTML({
+    date: i.entry.date, job: i.entry.job, equipment: i.entry.equipment, task: i.entry.task, hours: i.entry.hours,
+    thumbs: i.photos.map(p => 'data:' + (p.mime || 'image/jpeg') + ';base64,' + p.data)
+  }, i.error ? 'NOT SENT: ' + i.error : 'WAITING TO SEND')).join('');
+  const sent = list.map(r => histHTML({
+    date: r.date, job: r.job, equipment: r.equipment, task: r.task, hours: r.hours,
+    thumbs: r.photos.map(u => driveId(u)).filter(Boolean).map(id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w300'),
+    links: r.photos
+  })).join('');
+  $('hist').innerHTML = pend + sent || '<p class="muted">No entries yet.</p>';
+}
+
+function histHTML(r, flag) {
+  const pics = (r.thumbs || []).map((src, i) => {
+    const img = `<img loading="lazy" src="${esc(src)}" alt="">`;
+    return r.links && r.links[i] ? `<a href="${esc(r.links[i])}" target="_blank" rel="noopener">${img}</a>` : img;
+  }).join('');
+  return `<div class="entry card">
+    <div class="body">
+      <div class="top"><span>${esc(fmtDate(r.date))}</span><span>${esc(r.equipment || '')}</span></div>
+      <div class="job">${esc(r.job || '—')}</div>
+      ${r.task ? `<div class="task">${esc(r.task)}</div>` : ''}
+      ${pics ? `<div class="pics">${pics}</div>` : ''}
+      <div class="meta">
+        <span class="hrs">${r.hours === '' || r.hours == null ? '— hrs' : esc(r.hours) + ' hrs'}</span>
+        ${flag ? `<span class="pill no">${esc(flag)}</span>` : ''}
+      </div>
+    </div>
+  </div>`;
 }
 
 /* ---------- Modal ---------- */
