@@ -315,17 +315,28 @@ const db = (() => {
   const open = () => p || (p = new Promise((res, rej) => {
     const r = indexedDB.open('jobtracker', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('queue', { keyPath: 'clientId' });
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      const d = r.result;
+      d.onclose = () => { p = null; };                       // iOS can close it behind our back
+      d.onversionchange = () => { d.close(); p = null; };
+      res(d);
+    };
+    r.onerror = () => { p = null; rej(r.error); };
   }));
-  const tx = async (mode, fn) => {
+  const run = async (mode, fn) => {
     const d = await open();
     return new Promise((res, rej) => {
-      const t = d.transaction('queue', mode);
+      let t;
+      try { t = d.transaction('queue', mode); } catch (e) { return rej(e); }
       const req = fn(t.objectStore('queue'));
       t.oncomplete = () => res(req ? req.result : undefined);
       t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('Transaction aborted'));
     });
+  };
+  const tx = async (mode, fn) => {
+    try { return await run(mode, fn); }
+    catch (e) { p = null; return run(mode, fn); }          // reopen once and retry
   };
   return {
     put: item => tx('readwrite', s => s.put(item)),
@@ -537,12 +548,19 @@ $('addForm').onsubmit = async e => {
     date: $('fDate').value,
     billed: isOwner() && $('fBilled').checked
   };
-  try {
-    await db.put({ clientId: entry.clientId, entry, photos: photos.map(({ name, mime, data }) => ({ name, mime, data })), pin: isOwner() ? pin : '', created: Date.now() });
-  } catch (err) { return toast('Could not save on this phone: ' + err.message); }
+  const item = { clientId: entry.clientId, entry, photos: photos.map(({ name, mime, data }) => ({ name, mime, data })), pin: isOwner() ? pin : '', created: Date.now() };
+  let queued = true;
+  try { await db.put(item); }
+  catch (err) {
+    // Phone storage unavailable: send directly instead
+    queued = false;
+    try { await apiPost({ action: 'submit', entry: item.entry, photos: item.photos, pin: item.pin }); toast('Entry sent ✓'); }
+    catch (e2) { return toast(e2.server ? 'Not saved: ' + e2.message : 'Not saved: no signal and phone storage unavailable. Try again.', 5000); }
+  }
   if (!cfg.jobs.some(j => j.toLowerCase() === job.toLowerCase())) { cfg.jobs.unshift(job); localStorage.setItem(LS.cfg, JSON.stringify(cfg)); renderConfig(); }
   resetForm();
   window.scrollTo(0, 0);
+  if (!queued) return;
   const left = await sync();
   if (left) toast('Saved on phone. It will send when there is signal.', 3500);
 };
