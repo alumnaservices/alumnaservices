@@ -1,5 +1,5 @@
 // Caches the app so it opens with no signal. Bump VERSION after changing index.html.
-const VERSION = 'jt-v9';
+const VERSION = 'jt-v10';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

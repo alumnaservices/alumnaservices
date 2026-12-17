@@ -400,9 +400,13 @@ async function refreshConfig() {
     renderConfig();
     if (user && !cfg.workers.includes(user)) logout();
   } catch (e) {
-    if (!cfg.workers.length) $('whoMsg').textContent = navigator.onLine
-      ? 'Could not load names: ' + (e.message || e) + ' (check the backend URL, that setup() ran, and that the deployment access is "Anyone")'
-      : 'No signal. Open the app once with signal to load the name list.';
+    if (!cfg.workers.length) {
+      $('whoMsg').innerHTML = esc(navigator.onLine ? 'Could not reach the job sheet (' + (e.message || e) + '). Retrying…' : 'No signal. Retrying when you are back online…')
+        + ' <button type="button" class="pill edit" id="retryCfg">Retry now</button>';
+      $('retryCfg').onclick = () => { $('whoMsg').textContent = 'Loading…'; refreshConfig(); };
+      clearTimeout(refreshConfig.t);
+      refreshConfig.t = setTimeout(refreshConfig, 5000);
+    }
   }
 }
 
@@ -782,7 +786,7 @@ if (user && cfg.workers.includes(user)) enterApp(); else show('vWho');
 refreshConfig();
 sync();
 setInterval(() => { if (!document.hidden) sync(); }, 60000);
-window.addEventListener('online', sync);
+window.addEventListener('online', () => { sync(); refreshConfig(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); refreshConfig(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
